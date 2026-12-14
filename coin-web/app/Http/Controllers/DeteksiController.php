@@ -3,67 +3,66 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http; 
+use Illuminate\Support\Facades\Http;
 
 class DeteksiController extends Controller
 {
     public function index()
     {
-        // Halaman awal, kirim variabel kosong agar tidak error di view
-        return view('welcome'); 
+        return view('welcome');
     }
 
     public function prosesAnalisa(Request $request)
     {
-        // 1. Validasi Input
         $request->validate([
-            'mode' => 'required',
+            'mode' => 'required|in:biasa,premium',
+            'camera_image' => 'nullable|string|max:14000000',
+            'foto_koin' => 'nullable|file|mimes:jpg,jpeg,png|max:10240',
         ]);
 
-        // URL Python
-        $pythonUrl = 'http://127.0.0.1:5001/proses';
+        $pythonUrl = rtrim((string) env('COIN_API_URL', 'http://127.0.0.1:5001'), '/').'/proses';
 
         try {
-            $response = null;
-
-            // KASUS A: INPUT DARI KAMERA (Base64)
             if ($request->filled('camera_image')) {
-                $response = Http::asForm()->post($pythonUrl, [
-                    'mode' => $request->mode,
-                    'camera_image' => $request->camera_image
-                ]);
-            } 
-            // KASUS B: INPUT DARI UPLOAD FILE (Logika fopen yang Anda minta)
-            else if ($request->hasFile('foto_koin')) {
+                $response = Http::asForm()
+                    ->timeout(120)
+                    ->post($pythonUrl, [
+                        'mode' => $request->mode,
+                        'camera_image' => $request->camera_image,
+                    ]);
+            } elseif ($request->hasFile('foto_koin')) {
                 $file = $request->file('foto_koin');
-                $photo = fopen($file->getRealPath(), 'r');
 
                 $response = Http::attach(
-                    'file_gambar', $photo, $file->getClientOriginalName()
-                )->post($pythonUrl, [
-                    'mode' => $request->mode
+                    'file_gambar',
+                    fopen($file->getRealPath(), 'r'),
+                    $file->getClientOriginalName()
+                )->timeout(120)->post($pythonUrl, [
+                    'mode' => $request->mode,
                 ]);
-            } 
-            else {
+            } else {
                 return view('welcome', ['error' => 'Harap ambil foto atau upload gambar!']);
             }
 
-            // 2. Cek Hasil
-            if ($response->successful()) {
-                $data = $response->json();
-                
-                if(isset($data['status']) && $data['status'] == 'sukses') {
-                    // SUKSES: Langsung load view dengan data (Bukan Redirect/Session)
-                    return view('welcome', ['hasil_deteksi' => $data]);
-                } else {
-                    return view('welcome', ['error' => 'Gagal: ' . ($data['pesan'] ?? 'Unknown error')]);
-                }
-            } else {
-                return view('welcome', ['error' => 'Gagal koneksi ke Python. Pastikan app.py jalan!']);
+            if (!$response->successful()) {
+                return view('welcome', [
+                    'error' => 'Layanan deteksi sedang tidak tersedia. Silakan coba lagi.',
+                ]);
             }
 
-        } catch (\Exception $e) {
-            return view('welcome', ['error' => 'Error Sistem: ' . $e->getMessage()]);
+            $data = $response->json();
+
+            if (($data['status'] ?? null) === 'sukses') {
+                return view('welcome', ['hasil_deteksi' => $data]);
+            }
+
+            return view('welcome', [
+                'error' => 'Gagal: '.($data['pesan'] ?? 'Unknown error'),
+            ]);
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return view('welcome', [
+                'error' => 'Tidak dapat terhubung ke layanan deteksi. Silakan coba lagi.',
+            ]);
         }
     }
 }

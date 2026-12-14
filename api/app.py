@@ -5,6 +5,7 @@ import base64
 import os
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
 # ==========================================
 # 1. SETUP GLOBAL & DATABASE
@@ -302,9 +303,20 @@ def process_watershed_orb(img):
 # ==========================================
 # 5. API ROUTES
 # ==========================================
+@app.errorhandler(413)
+def too_large(_e):
+    return jsonify({"status": "gagal", "pesan": "Ukuran gambar terlalu besar"}), 413
+
+@app.route('/health', methods=['GET'])
+def health():
+    return jsonify({"status": "ok"})
+
 @app.route('/proses', methods=['POST'])
 def api_proses():
     mode = request.form.get('mode', 'biasa')
+    if mode not in ('biasa', 'premium'):
+        mode = 'biasa'
+
     img_bytes = None
     
     if 'camera_image' in request.form and request.form['camera_image']:
@@ -317,6 +329,8 @@ def api_proses():
     
     try:
         img = decode_image(img_bytes)
+        if img is None:
+            return jsonify({"status": "gagal", "pesan": "Format gambar tidak dikenali"}), 400
         
         # 1. RESIZE AWAL (Jangan terlalu kecil agar Super Res bekerja)
         # Kita naikkan sedikit batasnya ke 1000px
@@ -348,7 +362,7 @@ def api_proses():
         })
     except Exception as e:
         print("ERROR:", str(e))
-        return jsonify({"status": "error", "pesan": str(e)}), 500
+        return jsonify({"status": "error", "pesan": "Gagal memproses gambar"}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5001, host='0.0.0.0')
+    app.run(debug=False, port=5001, host='0.0.0.0')
