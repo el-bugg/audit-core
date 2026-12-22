@@ -21,7 +21,7 @@ DET_MODEL_PATH = os.environ.get("ENGINE_DET_MODEL_PATH", os.path.join(BASE_DIR, 
 EMBED_MODEL_PATH = os.environ.get("ENGINE_EMBED_MODEL_PATH", os.path.join(BASE_DIR, "models", "coin_embedder.onnx"))
 DET_CONF = float(os.environ.get("ENGINE_DET_CONF", DET_DEFAULT_CONF))
 DET_IOU = float(os.environ.get("ENGINE_DET_IOU", DET_DEFAULT_IOU))
-MATCH_THRESHOLD = float(os.environ.get("ENGINE_MATCH_THRESHOLD", "0.80"))
+MATCH_THRESHOLD = float(os.environ.get("ENGINE_MATCH_THRESHOLD", "0.42"))
 ENGINE_HOST = os.environ.get("ENGINE_HOST", "0.0.0.0")
 ENGINE_PORT = int(os.environ.get("ENGINE_PORT", "5001"))
 ENGINE_DEBUG = os.environ.get("ENGINE_DEBUG", "0") == "1"

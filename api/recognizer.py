@@ -7,6 +7,7 @@ EMBED_SIZE = 224
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 ORB_MIN_GOOD = 8
+ROT_ANGLES = (0, 45, 90, 135, 180, 225, 270, 315)
 
 
 class Identification:
@@ -55,6 +56,7 @@ class Recognizer:
         self.orb_min_good = int(orb_min_good)
         self.ids = []
         self.vecs = np.zeros((0, 0), dtype=np.float32)
+        self.mean = np.zeros(0, dtype=np.float32)
         self._orb = cv2.ORB_create(nfeatures=1000)
         self._orb_refs = None
         if backend is not None:
@@ -80,11 +82,12 @@ class Recognizer:
                 data = np.load(cache_path, allow_pickle=False)
                 ids = list(data["ids"])
                 vecs = data["vecs"].astype(np.float32)
+                mean = data["mean"].astype(np.float32)
                 cache_mtime = os.path.getmtime(cache_path)
                 fresh = all(os.path.getmtime(p) <= cache_mtime for _, p in sources)
                 fresh = fresh and set(ids) <= {c.id for c in self.catalog.entries()}
                 if fresh and len(ids) > 0:
-                    self.ids, self.vecs = ids, vecs
+                    self.ids, self.vecs, self.mean = ids, vecs, mean
                     return
             except Exception as e:
                 print(f"[WARNING] Cache galeri tidak terbaca, dibangun ulang: {e}")
@@ -97,18 +100,42 @@ class Recognizer:
             ids.append(coin_id)
             vecs.append(self.backend.embed(img))
         if vecs:
+            raw = _norm_rows(np.stack(vecs).astype(np.float32))
             self.ids = ids
-            self.vecs = _norm_rows(np.stack(vecs).astype(np.float32))
+            if len(raw) >= 2:
+                self.mean = raw.mean(axis=0)
+                self.vecs = _norm_rows(raw - self.mean)
+            else:
+                self.mean = np.zeros(raw.shape[1], dtype=np.float32)
+                self.vecs = raw
         if cache_path and ids:
             try:
-                np.savez(cache_path, ids=np.array(ids), vecs=self.vecs)
+                np.savez(cache_path, ids=np.array(ids), vecs=self.vecs, mean=self.mean)
             except OSError as e:
                 print(f"[WARNING] Gagal menulis cache galeri: {e}")
 
+    def _embed_rotated_scores(self, crop_bgr, mask):
+        h, w = crop_bgr.shape[:2]
+        best = None
+        for angle in ROT_ANGLES:
+            if angle == 0:
+                img, m = crop_bgr, mask
+            else:
+                M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+                img = cv2.warpAffine(crop_bgr, M, (w, h), borderValue=(255, 255, 255))
+                m = cv2.warpAffine(mask, M, (w, h), flags=cv2.INTER_NEAREST, borderValue=0) if mask is not None else None
+            q = self.backend.embed(img, m)
+            q = q - self.mean
+            n = np.linalg.norm(q)
+            if n > 0:
+                q = q / n
+            scores = self.vecs @ q
+            best = scores if best is None else np.maximum(best, scores)
+        return best
+
     def identify(self, crop_bgr, mask=None):
         if self.backend is not None and len(self.ids) > 0:
-            q = self.backend.embed(crop_bgr, mask)
-            scores = self.vecs @ q
+            scores = self._embed_rotated_scores(crop_bgr, mask)
             order = np.argsort(-scores)
             alt = [(self.ids[i], float(scores[i])) for i in order[:3]]
             best_id, best_score = self.ids[order[0]], float(scores[order[0]])

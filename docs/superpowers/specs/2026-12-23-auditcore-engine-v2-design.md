@@ -43,7 +43,7 @@ Engine Python di `api/` dipecah menjadi modul dengan batas jelas:
   - Fallback otomatis ke pipeline klasik yang sudah ada bila file model tidak ada/rusak/gagal dimuat. `metode` mencantumkan `(fallback klasik)`.
 - `api/recognizer.py` — `identify(crop) -> Identification(coin_id, confidence, metode, alternatif)` atau `tidak_dikenal`.
   - Vektor embedding dari CNN ringan ONNX (`api/models/coin_embedder.onnx`); baseline MobileNetV3-Small pretrained, diganti ResNet-50 bila target akurasi tidak tercapai. Model dapat diganti tanpa mengubah antarmuka.
-  - Cosine similarity ke galeri katalog; ambang `ENGINE_MATCH_THRESHOLD` (env, default 0.80, dikalibrasi di validation set). Di bawah ambang → `tidak_dikenal`.
+  - Cosine similarity (mean-centered terhadap galeri, diambil maksimum atas 8 rotasi query 45°) ke galeri katalog; ambang `ENGINE_MATCH_THRESHOLD` (env, default 0.42, dikalibrasi lewat `ml/calibrate.py`). Di bawah ambang → `tidak_dikenal`.
   - Skor ORB yang ada dipakai sebagai pembanding/fallback bila embedding tidak tersedia.
 - `api/catalog.py` + `api/catalog/coins.json` + `api/catalog/images/<coin_id>/` — katalog koin dan foto referensi. Galeri vektor dibangun saat startup dan di-cache ke `api/catalog/gallery.npz` (dibangun ulang jika `coins.json`/gambar lebih baru).
 - `ml/` (offline, tidak masuk Docker):
