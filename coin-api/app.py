@@ -3,37 +3,53 @@ import cv2
 import numpy as np
 import base64
 import os
+import re
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 
 # ==========================================
 # 1. SETUP GLOBAL & DATABASE
 # ==========================================
-print("--- MEMULAI APLIKASI COIN VISION (SUPER RES + WATERSHED) ---")
+print("--- MEMULAI APLIKASI COIN VISION (INTEGRATED) ---")
 
 # Fitur extraction object
 ORB = cv2.ORB_create(nfeatures=2000)
 DATABASE_DESCRIPTORS = {}
 
-# --- [BARU] SETUP AI SUPER RESOLUTION ---
-# Inisialisasi object Super Resolution
+# --- SETUP PATH & KONFIGURASI (bisa dioverride lewat environment) ---
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SHARED_DIR = os.path.join(BASE_DIR, "..", "api")
+
+def _resolve_asset(local_name, env_key, shared_name=None):
+    """Pakai file lokal; jika tidak ada, fallback ke folder ../api."""
+    local = os.environ.get(env_key, os.path.join(BASE_DIR, local_name))
+    if os.path.exists(local) and (not os.path.isdir(local) or os.listdir(local)):
+        return local
+    shared = os.path.join(SHARED_DIR, shared_name or local_name)
+    if os.path.exists(shared):
+        print(f"[INFO] Memakai aset dari folder bersama: {os.path.abspath(shared)}")
+        return shared
+    return local
+
+MODEL_PATH = _resolve_asset("FSRCNN_x3.pb", "ENGINE_MODEL_PATH")
+REF_DIR = _resolve_asset("ref_coins", "ENGINE_REF_DIR")
+ENGINE_HOST = os.environ.get("ENGINE_HOST", "0.0.0.0")
+ENGINE_PORT = int(os.environ.get("ENGINE_PORT", "5001"))
+ENGINE_DEBUG = os.environ.get("ENGINE_DEBUG", "0") == "1"
+
 sr = cv2.dnn_superres.DnnSuperResImpl_create()
 
-# Tentukan path model (Pastikan file .pb ada di folder yang sama)
-model_path = "FSRCNN_x3.pb" 
-
-# Cek apakah file model ada agar tidak error jika lupa download
-if os.path.exists(model_path):
+# Cek model (hanya disiapkan, dipanggil nanti di fungsi premium)
+if os.path.exists(MODEL_PATH):
     try:
-        sr.readModel(model_path)
-        # Set model ke FSRCNN dengan skala 3x (perbesar 3 kali)
-        sr.setModel("fsrcnn", 3) 
-        print("[INFO] Model AI Super Resolution (FSRCNN) BERHASIL dimuat.")
+        sr.readModel(MODEL_PATH)
+        sr.setModel("fsrcnn", 3)
+        print("[INFO] Model AI Super Resolution (FSRCNN) SIAP.")
     except Exception as e:
         print(f"[ERROR] Gagal memuat model SR: {e}")
 else:
-    print(f"[WARNING] File '{model_path}' tidak ditemukan! Fitur HD dimatikan.")
-# ----------------------------------------
+    print(f"[WARNING] File '{MODEL_PATH}' tidak ditemukan! Fitur HD mungkin non-aktif.")
 
 # Metadata Koin
 COIN_DB = {
@@ -43,83 +59,87 @@ COIN_DB = {
     "1000": { "bahan": "Nikel", "asal": "Bank Indonesia", "tahun": "2010", "sumber": "Ref Image" }
 }
 
+def nominal_from_filename(filename):
+    """Ambil angka di awal nama file, mis. '1000(1).jpg' -> '1000'."""
+    match = re.match(r"^(\d+)", filename)
+    return match.group(1) if match else None
+
 def load_references():
     """Memuat gambar referensi koin untuk pencocokan ORB"""
-    ref_path = "ref_coins"
+    ref_path = REF_DIR
     if not os.path.exists(ref_path):
         os.makedirs(ref_path)
         print(f"[INFO] Folder '{ref_path}' dibuat. Harap isi dengan 100.jpg, 200.jpg, dst.")
         return
 
     print("[INFO] Memuat database referensi...")
-    for filename in os.listdir(ref_path):
-        if filename.lower().endswith(('.png', '.jpg', '.jpeg')):
-            nominal = filename.split('.')[0] 
-            img = cv2.imread(os.path.join(ref_path, filename), 0)
-            if img is not None:
-                _, des = ORB.detectAndCompute(img, None)
-                if des is not None:
-                    DATABASE_DESCRIPTORS[nominal] = des
-                    print(f"  > Loaded: {nominal}")
+    for filename in sorted(os.listdir(ref_path)):
+        if not filename.lower().endswith(('.png', '.jpg', '.jpeg')):
+            continue
+        nominal = nominal_from_filename(filename)
+        if nominal is None:
+            print(f"[WARNING] Lewati file tanpa nominal numerik: {filename}")
+            continue
+        img = cv2.imread(os.path.join(ref_path, filename), 0)
+        if img is None:
+            print(f"[WARNING] Gagal membaca file referensi: {filename}")
+            continue
+        _, des = ORB.detectAndCompute(img, None)
+        if des is None:
+            print(f"[WARNING] Tidak ada fitur ORB pada referensi: {filename}")
+            continue
+        DATABASE_DESCRIPTORS.setdefault(nominal, []).append(des)
+        print(f"  > Loaded: {filename} -> Rp {nominal}")
+
+    print(f"[INFO] Total nominal referensi: {len(DATABASE_DESCRIPTORS)}")
 
 load_references()
 
+FLANN = cv2.FlannBasedMatcher(
+    dict(algorithm=6, table_number=6, key_size=12, multi_probe_level=1),
+    dict(checks=50)
+)
+
+def match_coin(image, mask):
+    """Cocokkan area ber-mask dengan semua referensi. Return (nominal, jumlah good match)."""
+    best_nominal, max_matches = 0, 0
+    if not DATABASE_DESCRIPTORS:
+        return best_nominal, max_matches
+    try:
+        _, des = ORB.detectAndCompute(image, mask=mask)
+        if des is None:
+            return best_nominal, max_matches
+        for nominal, ref_list in DATABASE_DESCRIPTORS.items():
+            for des_ref in ref_list:
+                matches = FLANN.knnMatch(des_ref, des, k=2)
+                good = sum(
+                    1 for pair in matches
+                    if len(pair) == 2 and pair[0].distance < 0.75 * pair[1].distance
+                )
+                if good > max_matches:
+                    max_matches = good
+                    best_nominal = int(nominal)
+    except cv2.error as e:
+        print(f"[WARNING] Pencocokan ORB gagal: {e}")
+    return best_nominal, max_matches
+
 # ==========================================
-# 2. UTILITY FUNCTIONS (AUTO-REPAIR + SUPER RES)
+# 2. UTILITY FUNCTIONS
 # ==========================================
 def decode_image(image_data):
-    if image_data.startswith(b'data:image') or image_data.startswith(b'data:application'):
-        header, encoded = image_data.split(b',', 1)
-        nparr = np.frombuffer(base64.b64decode(encoded), np.uint8)
-    else:
-        nparr = np.frombuffer(image_data, np.uint8)
-    return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    try:
+        if image_data.startswith(b'data:image') or image_data.startswith(b'data:application'):
+            header, encoded = image_data.split(b',', 1)
+            nparr = np.frombuffer(base64.b64decode(encoded), np.uint8)
+        else:
+            nparr = np.frombuffer(image_data, np.uint8)
+        return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    except Exception:
+        return None
 
 def img_to_base64(img):
     _, buffer = cv2.imencode('.jpg', img)
     return f"data:image/jpeg;base64,{base64.b64encode(buffer).decode('utf-8')}"
-
-def perbaiki_kualitas_citra(img):
-    """
-    Fungsi 'Dandan' Gambar:
-    1. [BARU] AI Upscaling (Jika gambar kecil/buram)
-    2. CLAHE (Perbaikan Cahaya)
-    """
-    
-    # --- [BARU] TAHAP 1: AI UPSCALING ---
-    # Kita hanya lakukan ini jika model berhasil dimuat di awal
-    # Dan jika lebar gambar < 1000px (agar proses tidak terlalu lama)
-    h, w = img.shape[:2]
-    
-    # Cek apakah model sudah siap (tidak kosong)
-    if w < 1000 and os.path.exists(model_path):
-        try:
-            # print("[INFO] Mengaktifkan AI Upscaling...") # Uncomment untuk debug
-            # Proses Upscaling (Sihir HD)
-            img = sr.upsample(img)
-            
-            # Opsional: Jika hasil upscaling terlalu raksasa, kecilkan sedikit 
-            # supaya Watershed tidak lemot.
-            h_new, w_new = img.shape[:2]
-            if w_new > 1600:
-                scale = 1600 / w_new
-                img = cv2.resize(img, None, fx=scale, fy=scale)
-                
-        except Exception as e:
-            print(f"[ERROR] Upscaling gagal, lanjut proses biasa: {e}")
-
-    # --- TAHAP 2: PERBAIKAN CAHAYA (CLAHE) ---
-    # Kode CLAHE lama Anda (TANPA SHARPENING)
-    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
-    l, a, b = cv2.split(lab)
-    
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
-    cl = clahe.apply(l)
-    
-    limg = cv2.merge((cl,a,b))
-    enhanced = cv2.cvtColor(limg, cv2.COLOR_LAB2BGR)
-    
-    return enhanced
 
 def klasifikasi_radius(radius):
     if radius < 32: return 100
@@ -129,162 +149,194 @@ def klasifikasi_radius(radius):
     return 0
 
 # ==========================================
-# 3. ALGORITMA 1: SCAN BIASA (Tetap Sama)
+# 3. ALGORITMA 1: SCAN BIASA (INTEGRASI DARI COLAB)
 # ==========================================
-def process_biasa(img):
+def process_biasa(img_input):
+    img = img_input.copy()
     output = img.copy()
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    blurred = cv2.GaussianBlur(gray, (15, 15), 0)
+    
+    # 1. Pre-processing
+    blurred = cv2.GaussianBlur(gray, (9, 9), 0)
+    
+    # 2. Adaptive Threshold
     thresh = cv2.adaptiveThreshold(blurred, 255, 
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 11, 2)
-    contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     
-    # Setup FLANN
-    index_params = dict(algorithm=6, table_number=6, key_size=12, multi_probe_level=1)
-    search_params = dict(checks=50)
-    flann = cv2.FlannBasedMatcher(index_params, search_params)
+    # "Lem" (Closing)
+    kernel = np.ones((3,3), np.uint8)
+    thresh = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel, iterations=1)
 
-    rincian = []
-    
+    # 3. Cari Kontur pakai RETR_LIST
+    contours, _ = cv2.findContours(thresh, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+
+    # --- TAHAP FILTER DUPLIKAT (LOGIKA BARU) ---
+    kandidat_koin = []
+
     for cnt in contours:
         area = cv2.contourArea(cnt)
-        if area > 1000:
-            ((x, y), radius) = cv2.minEnclosingCircle(cnt)
-            x_int, y_int, r_int = int(x), int(y), int(radius)
-            y1, y2 = max(0, y_int-r_int), min(gray.shape[0], y_int+r_int)
-            x1, x2 = max(0, x_int-r_int), min(gray.shape[1], x_int+r_int)
-            roi = gray[y1:y2, x1:x2]
+        if area < 300: continue # Buang noise kecil
+        
+        ((x, y), radius) = cv2.minEnclosingCircle(cnt)
+        x, y, r = int(x), int(y), int(radius)
+        
+        # Filter Radius (Sesuaikan ukuran untuk Web)
+        # Catatan: Di web mungkin gambar di resize, sesuaikan min/max jika perlu
+        if r < 15 or r > 200: continue
+        
+        # Simpan dulu sebagai kandidat: [x, y, radius, contour_object]
+        kandidat_koin.append((x, y, r, cnt))
+
+    # URUTKAN dari radius TERBESAR ke terkecil
+    kandidat_koin.sort(key=lambda k: k[2], reverse=True)
+
+    final_coins = []
+    
+    for k in kandidat_koin:
+        kx, ky, kr, kcnt = k
+        
+        # Cek duplikat (lingkaran dalam lingkaran)
+        is_duplicate = False
+        for saved in final_coins:
+            sx, sy, sr, scnt = saved
+            jarak = np.sqrt((kx - sx)**2 + (ky - sy)**2)
             
-            best_nominal = 0
-            max_matches = 0
-            match_method = "Radius (Fallback)"
+            # Jika jarak dekat (< 50% radius koin besar), anggap itu tekstur dalam koin
+            if jarak < sr * 0.5: 
+                is_duplicate = True
+                break
+        
+        if not is_duplicate:
+            final_coins.append(k)
 
-            if roi.size > 0:
-                roi_mask = np.zeros_like(roi)
-                h_r, w_r = roi.shape
-                cv2.circle(roi_mask, (w_r//2, h_r//2), r_int, 255, -1)
+    # --- PROSES FINALISASI & FORMATTING UNTUK FLASK ---
+    rincian = []
+    
+    for (x_int, y_int, r_int, cnt) in final_coins:
+        best_nominal = 0
+        max_matches = 0
+        match_method = "Radius (Fallback)"
 
-                try:
-                    kp_scene, des_scene = ORB.detectAndCompute(roi, mask=roi_mask)
-                    if des_scene is not None and len(DATABASE_DESCRIPTORS) > 0:
-                        for nominal, des_ref in DATABASE_DESCRIPTORS.items():
-                            matches = flann.knnMatch(des_ref, des_scene, k=2)
-                            good = [m for m, n in matches if m.distance < 0.75 * n.distance]
-                            if len(good) > max_matches:
-                                max_matches = len(good)
-                                best_nominal = int(nominal)
-                except: pass
+        mask = np.zeros_like(gray)
+        cv2.circle(mask, (x_int, y_int), r_int, 255, -1)
 
-                if max_matches > 4:
-                    match_method = f"Contour+ORB ({max_matches})"
-                else:
-                    best_nominal = 0
+        best_nominal, max_matches = match_coin(gray, mask)
 
-            if best_nominal == 0:
-                best_nominal = klasifikasi_radius(radius)
-                match_method = "Radius Only (Unreliable)"
-
-            meta = COIN_DB.get(str(best_nominal), {"bahan":"?","tahun":"?","sumber":"-"})
-            rincian.append({
-                "jenis": f"Rp {best_nominal}", 
-                "radius": int(radius), 
-                "nilai": best_nominal, 
-                "info": {"sumber": match_method, "bahan": meta['bahan']}
-            })
+        if max_matches >= 4:
+            match_method = f"ORB Match ({max_matches})"
+        else:
+            best_nominal = klasifikasi_radius(r_int)
+        
+        # Format Data untuk Frontend
+        meta = COIN_DB.get(str(best_nominal), {"bahan":"?","tahun":"?","sumber":"-"})
+        rincian.append({
+            "jenis": f"Rp {best_nominal}", 
+            "radius": int(r_int), 
+            "nilai": best_nominal, 
+            "info": { "sumber": match_method, "bahan": meta['bahan'] }
+        })
+        
+        # Visualisasi
+        color = (0, 255, 0) if "ORB" in match_method else (0, 0, 255)
+        cv2.circle(output, (x_int, y_int), r_int, color, 2)
+        cv2.putText(output, str(best_nominal), (x_int-20, y_int), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,0,0), 2)
             
-            color = (0, 255, 0) if "ORB" in match_method else (0, 0, 255)
-            cv2.circle(output, (int(x), int(y)), int(radius), color, 2)
-            cv2.putText(output, str(best_nominal), (int(x)-20, int(y)), 
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
-
     return rincian, output, thresh
 
 # ==========================================
-# 4. ALGORITMA 2: SCAN PREMIUM (Tetap Sama)
+# 4. ALGORITMA 2: SCAN PREMIUM (INTEGRASI DARI COLAB)
 # ==========================================
-def process_watershed_orb(img):
-    output = img.copy()
-    invGamma = 1.0 / 1.5
-    table = np.array([((i / 255.0) ** invGamma) * 255 for i in np.arange(0, 256)]).astype("uint8")
-    img_gamma = cv2.LUT(img, table)
-    gray = cv2.cvtColor(img_gamma, cv2.COLOR_BGR2GRAY)
-
-    blurred = cv2.GaussianBlur(gray, (21, 21), 0)
-    ret, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-
-    kernel = np.ones((3,3), np.uint8)
-    closing = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel, iterations=3)
-    opening = cv2.morphologyEx(closing, cv2.MORPH_OPEN, kernel, iterations=2)
+def process_premium(img_input):
+    # Tahap 1: AI Super Resolution (Internal)
+    h, w = img_input.shape[:2]
+    img = img_input.copy()
     
-    sure_bg = cv2.dilate(opening, kernel, iterations=3)
-    dist_transform = cv2.distanceTransform(opening, cv2.DIST_L2, 5)
-    ret, sure_fg = cv2.threshold(dist_transform, 0.15 * dist_transform.max(), 255, 0)
+    # Hanya jalankan SR jika model ada dan gambar tidak terlalu besar
+    if w < 1000 and os.path.exists(MODEL_PATH): 
+        try:
+            img = sr.upsample(img)
+            # Resize balik jika terlalu besar agar server tidak hang
+            if img.shape[1] > 1600:
+                s = 1600 / img.shape[1]
+                img = cv2.resize(img, None, fx=s, fy=s)
+        except: pass
 
+    output = img.copy()
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+    # Tahap 2: Adaptive Threshold
+    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+    thresh = cv2.adaptiveThreshold(blurred, 255, 
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 11, 2)
+
+    # === [PERBAIKAN UTAMA: FILL CONTOURS] ===
+    contours_fill, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    filled_thresh = np.zeros_like(thresh)
+    
+    for c in contours_fill:
+        if cv2.contourArea(c) > 100: 
+            cv2.drawContours(filled_thresh, [c], -1, 255, thickness=cv2.FILLED)
+
+    # Tahap 3: Morphology
+    kernel = np.ones((3,3), np.uint8)
+    closing = cv2.morphologyEx(filled_thresh, cv2.MORPH_CLOSE, kernel, iterations=2)
+    sure_bg = cv2.dilate(closing, kernel, iterations=3)
+
+    # Tahap 4: Watershed
+    dist_transform = cv2.distanceTransform(closing, cv2.DIST_L2, 5)
+    ret, sure_fg = cv2.threshold(dist_transform, 0.4 * dist_transform.max(), 255, 0)
+    
     sure_fg = np.uint8(sure_fg)
     unknown = cv2.subtract(sure_bg, sure_fg)
-
+    
     ret, markers = cv2.connectedComponents(sure_fg)
     markers = markers + 1
     markers[unknown == 255] = 0
-
-    markers = cv2.watershed(img_gamma, markers)
     
-    index_params = dict(algorithm=6, table_number=6, key_size=12, multi_probe_level=1)
-    search_params = dict(checks=50)
-    flann = cv2.FlannBasedMatcher(index_params, search_params)
+    markers = cv2.watershed(img, markers)
 
+    # Tahap 5: Ekstraksi & Pencocokan
     rincian = []
     unique_markers = np.unique(markers)
-    debug_view = cv2.cvtColor(sure_fg * 255, cv2.COLOR_GRAY2BGR)
 
     for label in unique_markers:
         if label <= 1: continue 
 
         mask = np.zeros(gray.shape, dtype="uint8")
         mask[markers == label] = 255
-
+        
         cnts, _ = cv2.findContours(mask.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         
         if len(cnts) > 0:
             c = max(cnts, key=cv2.contourArea)
             ((x, y), radius) = cv2.minEnclosingCircle(c)
-            
-            if radius < 18: continue
+
+            if radius < 15: continue
 
             x_int, y_int, r_int = int(x), int(y), int(radius)
-            y1, y2 = max(0, y_int-r_int), min(gray.shape[0], y_int+r_int)
-            x1, x2 = max(0, x_int-r_int), min(gray.shape[1], x_int+r_int)
-            roi = gray[y1:y2, x1:x2]
-
             best_nominal = 0
             max_matches = 0
             match_method = "Radius (Fallback)"
+            
+            # Radius visualisasi (+2 pixel)
+            r_vis = r_int + 2
+            
+            # Logic ORB
+            mask_orb = np.zeros_like(gray)
+            cv2.circle(mask_orb, (x_int, y_int), r_int, 255, -1)
+            
+            try:
+                best_nominal, max_matches = match_coin(gray, mask_orb)
+            except Exception as e:
+                print(f"[WARNING] Pencocokan ORB gagal: {e}")
 
-            if roi.size > 0:
-                roi_mask = np.zeros_like(roi)
-                h_r, w_r = roi.shape
-                cv2.circle(roi_mask, (w_r//2, h_r//2), r_int, 255, -1)
-                roi_detail = gray[y1:y2, x1:x2]
-
-                try:
-                    kp_scene, des_scene = ORB.detectAndCompute(roi_detail, mask=roi_mask)
-                    if des_scene is not None and len(DATABASE_DESCRIPTORS) > 0:
-                        for nominal, des_ref in DATABASE_DESCRIPTORS.items():
-                            matches = flann.knnMatch(des_ref, des_scene, k=2)
-                            good = [m for m, n in matches if m.distance < 0.75 * n.distance]
-                            if len(good) > max_matches:
-                                max_matches = len(good)
-                                best_nominal = int(nominal)
-                except: pass
-                
-                if max_matches > 4:
-                    match_method = f"Wtr+ORB ({max_matches})"
-                else:
-                    best_nominal = 0
-
-            if best_nominal == 0:
+            if max_matches >= 4:
+                match_method = f"Wtr+ORB ({max_matches})"
+            else:
                 best_nominal = klasifikasi_radius(radius)
-
+                
+            # Format Data untuk Frontend
             meta = COIN_DB.get(str(best_nominal), {"bahan":"?","tahun":"?","sumber":"-"})
             rincian.append({
                 "jenis": f"Rp {best_nominal}", 
@@ -293,11 +345,14 @@ def process_watershed_orb(img):
                 "info": { "sumber": match_method, "bahan": meta['bahan'] }
             })
 
-            cv2.circle(output, (int(x), int(y)), int(radius), (0, 255, 0), 2)
-            cv2.putText(output, str(best_nominal), (int(x)-20, int(y)), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,0,0), 2)
+            # Visualisasi
+            color = (0, 255, 0) if max_matches >= 4 else (0, 0, 255)
+            cv2.circle(output, (x_int, y_int), r_vis, color, 2)
+            cv2.putText(output, str(best_nominal), (x_int-20, y_int),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
 
-    return rincian, output, debug_view
+    # Return output (filled_thresh agar user bisa lihat prosesnya)
+    return rincian, output, filled_thresh
 
 # ==========================================
 # 5. API ROUTES
@@ -317,23 +372,22 @@ def api_proses():
     
     try:
         img = decode_image(img_bytes)
+        if img is None:
+            return jsonify({"status": "gagal", "pesan": "File gambar tidak dapat dibaca"}), 400
         
-        # 1. RESIZE AWAL (Jangan terlalu kecil agar Super Res bekerja)
-        # Kita naikkan sedikit batasnya ke 1000px
+        # Resize Awal (Biar tidak terlalu berat sebelum masuk algoritma)
         h, w = img.shape[:2]
-        if w > 1000: img = cv2.resize(img, (1000, int(h * (1000/w))))
+        if w > 1200: img = cv2.resize(img, (1200, int(h * (1200/w))))
 
-        # 2. AUTO-REPAIR (SEKARANG SUDAH ADA AI SUPER RES DI DALAMNYA)
-        # Fungsi ini sekarang akan membesarkan gambar kecil menjadi HD
-        img = perbaiki_kualitas_citra(img)
-
-        # 3. ROUTING ALGORITMA
+        # ROUTING ALGORITMA SESUAI PILIHAN WEB
         if mode == 'premium':
-            data, res_img, dbg_img = process_watershed_orb(img)
+            # Premium sudah include Super Resolution di dalam fungsinya
+            data, res_img, dbg_img = process_premium(img)
             mtd = "Scan Premium (SuperRes+Watershed+ORB)"
         else:
+            # Biasa (Cepat, tanpa Super Resolution)
             data, res_img, dbg_img = process_biasa(img)
-            mtd = "Scan Biasa (SuperRes+Contour+ORB)"
+            mtd = "Scan Biasa (Adaptive+Contour+ORB)"
             
         total = sum(x['nilai'] for x in data)
         
@@ -351,4 +405,4 @@ def api_proses():
         return jsonify({"status": "error", "pesan": str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5001, host='0.0.0.0')
+    app.run(debug=ENGINE_DEBUG, port=ENGINE_PORT, host=ENGINE_HOST)

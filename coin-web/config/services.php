@@ -31,4 +31,8 @@ return [
         ],
     ],
 
+    'audit' => [
+        'url' => env('AUDIT_ENGINE_URL', 'http://127.0.0.1:5001/proses'),
+    ],
+
 ];
