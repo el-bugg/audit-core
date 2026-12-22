@@ -1,0 +1,10 @@
+.venv
+node_modules
+vendor
+.git
+.env
+__pycache__
+*.pyc
+.venv-train
+.pytest_cache
+ml

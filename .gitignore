@@ -9,3 +9,9 @@ __pycache__
 *.pyc
 /coin-api/.venv
 /coin-api/.env
+# training & test artifacts
+.venv-train
+ml/dataset
+ml/runs
+api/catalog/gallery.npz
+.pytest_cache
