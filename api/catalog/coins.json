@@ -1,0 +1,60 @@
+{
+  "versi": 1,
+  "koin": [
+    {
+      "id": "id-idr-50",
+      "negara": "Indonesia",
+      "mata_uang": "IDR",
+      "nominal": 50,
+      "tahun": null,
+      "jenis": "beredar",
+      "bahan": null,
+      "nama": "Koin Rp 50",
+      "gambar": ["id-idr-50/001.jpg"]
+    },
+    {
+      "id": "id-idr-100",
+      "negara": "Indonesia",
+      "mata_uang": "IDR",
+      "nominal": 100,
+      "tahun": "2016",
+      "jenis": "beredar",
+      "bahan": "Aluminium",
+      "nama": "Koin Rp 100",
+      "gambar": ["id-idr-100/001.jpg"]
+    },
+    {
+      "id": "id-idr-200",
+      "negara": "Indonesia",
+      "mata_uang": "IDR",
+      "nominal": 200,
+      "tahun": "2016",
+      "jenis": "beredar",
+      "bahan": "Aluminium",
+      "nama": "Koin Rp 200",
+      "gambar": ["id-idr-200/001.jpg"]
+    },
+    {
+      "id": "id-idr-500",
+      "negara": "Indonesia",
+      "mata_uang": "IDR",
+      "nominal": 500,
+      "tahun": "2016",
+      "jenis": "beredar",
+      "bahan": "Aluminium",
+      "nama": "Koin Rp 500",
+      "gambar": ["id-idr-500/001.jpg"]
+    },
+    {
+      "id": "id-idr-1000",
+      "negara": "Indonesia",
+      "mata_uang": "IDR",
+      "nominal": 1000,
+      "tahun": "2010",
+      "jenis": "beredar",
+      "bahan": "Nikel",
+      "nama": "Koin Rp 1000",
+      "gambar": ["id-idr-1000/001.jpg", "id-idr-1000/002.jpg"]
+    }
+  ]
+}
