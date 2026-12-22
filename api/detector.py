@@ -219,10 +219,29 @@ class Detector:
         else:
             print(f"[WARNING] Model detector '{model_path}' tidak ditemukan, pakai fallback klasik.")
 
+    def _detect_yolo(self, img_bgr):
+        h, w = img_bgr.shape[:2]
+        p = int(round(max(h, w) * 0.1))
+        padded = cv2.copyMakeBorder(img_bgr, p, p, p, p, cv2.BORDER_REPLICATE)
+        dets = self.yolo.detect(padded, self.conf, self.iou)
+        out = []
+        for d in dets:
+            x, y, bw, bh = d.bbox
+            x1, y1 = max(0, x - p), max(0, y - p)
+            x2, y2 = min(w, x + bw - p), min(h, y + bh - p)
+            if x2 - x1 < 8 or y2 - y1 < 8:
+                continue
+            bw2, bh2 = x2 - x1, y2 - y1
+            if max(bw2, bh2) / min(bw2, bh2) > 2.5:
+                continue
+            mask = d.mask[p:p + h, p:p + w].copy() if d.mask is not None else None
+            out.append(Detection((x1, y1, bw2, bh2), d.skor, mask))
+        return out
+
     def detect(self, img_bgr, mode="biasa"):
         if self.yolo is not None:
             try:
-                return self.yolo.detect(img_bgr, self.conf, self.iou), "YOLO-seg"
+                return self._detect_yolo(img_bgr), "YOLO-seg"
             except Exception as e:
                 print(f"[WARNING] Inferensi YOLO gagal, fallback klasik: {e}")
         if mode == "premium":
