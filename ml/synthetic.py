@@ -41,7 +41,31 @@ def load_pool(catalog_dir):
     return pool
 
 
+def load_ref_pool(ref_dir):
+    pool = []
+    for path in sorted(glob.glob(os.path.join(ref_dir, "*"))):
+        if not path.lower().endswith((".jpg", ".jpeg", ".png")):
+            continue
+        img = cv2.imread(path)
+        if img is None:
+            continue
+        mask = coin_mask(img)
+        ys, xs = np.where(mask > 0)
+        if len(xs) == 0:
+            continue
+        x1, x2, y1, y2 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        pool.append({"img": img[y1:y2, x1:x2].copy(), "mask": mask[y1:y2, x1:x2].copy(), "path": path})
+    return pool
+
+
 def random_background(rng, size):
+    if rng.random() < 0.35:
+        shade = rng.randint(225, 255) if rng.random() < 0.6 else rng.randint(120, 235)
+        base = np.full((size, size, 3), shade, dtype=np.float32)
+        base += np.random.default_rng(rng.randint(0, 2**31)).normal(0, rng.uniform(1, 6), (size, size, 3)).astype(np.float32)
+        grad = np.linspace(rng.uniform(-25, 25), rng.uniform(-25, 25), size, dtype=np.float32)[None, :, None]
+        bg = np.clip(base + grad, 0, 255).astype(np.uint8)
+        return cv2.GaussianBlur(bg, (0, 0), rng.uniform(0.5, 3))
     base = np.array([rng.randint(20, 235) for _ in range(3)], dtype=np.float32)
     color = base + np.random.default_rng(rng.randint(0, 2**31)).normal(0, 18, (size, size, 3)).astype(np.float32)
     color = cv2.GaussianBlur(color, (0, 0), rng.uniform(2, 9))
@@ -116,6 +140,15 @@ def paste_coin(canvas, coin, rng, cx, cy, diameter):
 
 def make_sample(pool, rng, size=640, min_coins=1, max_coins=8, overlap_prob=0.5):
     canvas = random_background(rng, size)
+    if rng.random() < 0.35:
+        d = rng.randint(int(size * 0.55), int(size * 0.95))
+        cx = size // 2 + rng.randint(-size // 12, size // 12)
+        cy = size // 2 + rng.randint(-size // 12, size // 12)
+        cx = min(max(cx, d // 2), size - d // 2)
+        cy = min(max(cy, d // 2), size - d // 2)
+        pts = paste_coin(canvas, rng.choice(pool), rng, cx, cy, d)
+        polygons = [pts] if len(pts) >= 3 else []
+        return _finish(canvas, polygons, rng)
     n = rng.randint(min_coins, max_coins)
     placed = []
     polygons = []
@@ -144,9 +177,18 @@ def make_sample(pool, rng, size=640, min_coins=1, max_coins=8, overlap_prob=0.5)
                     placed.append((cx, cy, d))
                     polygons.append(pts)
                 break
+    return _finish(canvas, polygons, rng)
+
+
+def _finish(canvas, polygons, rng):
     if rng.random() < 0.5:
         k = rng.choice([3, 5])
         canvas = cv2.GaussianBlur(canvas, (k, k), 0)
+    if rng.random() < 0.35:
+        lab = cv2.cvtColor(canvas, cv2.COLOR_BGR2LAB)
+        l, a, b = cv2.split(lab)
+        clahe = cv2.createCLAHE(clipLimit=rng.uniform(1.5, 3.0), tileGridSize=(8, 8))
+        canvas = cv2.cvtColor(cv2.merge((clahe.apply(l), a, b)), cv2.COLOR_LAB2BGR)
     if rng.random() < 0.6:
         noise = np.random.default_rng(rng.randint(0, 2**31)).normal(0, rng.uniform(1, 7), canvas.shape)
         canvas = np.clip(canvas.astype(np.float32) + noise, 0, 255).astype(np.uint8)
@@ -191,6 +233,7 @@ def generate_split(pool, out_dir, split, count, size, seed, overlap_prob=0.5):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--catalog", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api", "catalog"))
+    parser.add_argument("--ref", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api", "ref_coins"))
     parser.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "dataset"))
     parser.add_argument("--train", type=int, default=200)
     parser.add_argument("--val", type=int, default=40)
@@ -200,6 +243,8 @@ def main():
     args = parser.parse_args()
 
     pool = load_pool(args.catalog)
+    ref_pool = load_ref_pool(args.ref) if os.path.isdir(args.ref) else []
+    pool = pool + ref_pool
     if not pool:
         raise SystemExit(f"Tidak ada gambar koin di {args.catalog}")
     print(f"[INFO] Pool koin: {len(pool)} gambar")
