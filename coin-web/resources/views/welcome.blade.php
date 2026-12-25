@@ -1,264 +1,9 @@
 <!DOCTYPE html>
 <html lang="id" class="scroll-smooth">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AuditCore - Enterprise Currency Audit</title>
-
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        base: 'rgb(var(--base) / <alpha-value>)',
-                        surface: 'rgb(var(--surface) / <alpha-value>)',
-                        ink: 'rgb(var(--ink) / <alpha-value>)',
-                        'ink-soft': 'rgb(var(--ink-soft) / <alpha-value>)',
-                        muted: 'rgb(var(--muted) / <alpha-value>)',
-                        line: 'rgb(var(--line) / <alpha-value>)',
-                        accent: {
-                            DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
-                            strong: 'rgb(var(--accent-strong) / <alpha-value>)',
-                            soft: 'rgb(var(--accent-soft) / <alpha-value>)',
-                        },
-                    },
-                    fontFamily: {
-                        sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-                        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-                    },
-                    boxShadow: {
-                        card: '0 1px 2px rgb(var(--ink) / 0.04), 0 18px 40px -24px rgb(var(--ink) / 0.18)',
-                        lift: '0 24px 48px -20px rgb(var(--ink) / 0.40)',
-                        accent: '0 14px 30px -12px rgb(var(--accent) / 0.60)',
-                    },
-                }
-            }
-        }
-    </script>
-
-    <style>
-        /* Token warna 60/30/10: base (60%) : ink (30%) : accent (10%) */
-        :root {
-            --base: 246 248 251;
-            --surface: 255 255 255;
-            --ink: 9 23 38;
-            --ink-soft: 51 65 85;
-            --muted: 100 116 139;
-            --line: 226 232 240;
-            --accent: 14 165 233;
-            --accent-strong: 3 105 161;
-            --accent-soft: 224 242 254;
-        }
-
-        body {
-            font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-            background-color: rgb(var(--base));
-            color: rgb(var(--ink));
-            -webkit-font-smoothing: antialiased;
-        }
-
-        section[id] { scroll-margin-top: 84px; }
-
-        .bg-pattern {
-            position: fixed;
-            inset: 0;
-            z-index: -1;
-            pointer-events: none;
-            background-image:
-                linear-gradient(rgb(var(--line) / .55) 1px, transparent 1px),
-                linear-gradient(90deg, rgb(var(--line) / .55) 1px, transparent 1px),
-                radial-gradient(46rem 30rem at 88% -8%, rgb(var(--accent) / .12), transparent 60%),
-                radial-gradient(40rem 28rem at -8% 22%, rgb(var(--ink) / .05), transparent 60%);
-            background-size: 72px 72px, 72px 72px, 100% 100%, 100% 100%;
-        }
-
-        .card {
-            background-color: rgb(var(--surface));
-            border: 1px solid rgb(var(--line));
-            border-radius: 1.25rem;
-            box-shadow: 0 1px 2px rgb(var(--ink) / .04), 0 18px 40px -24px rgb(var(--ink) / .18);
-        }
-
-        .btn-accent {
-            background-image: linear-gradient(135deg, rgb(var(--accent)) 0%, rgb(var(--accent-strong)) 100%);
-            color: #fff;
-            box-shadow: 0 14px 30px -12px rgb(var(--accent) / .60);
-            transition: transform .2s ease, filter .2s ease, box-shadow .2s ease;
-        }
-        .btn-accent:hover { filter: brightness(1.06); transform: translateY(-1px); }
-
-        .nav-link {
-            padding: .5rem .75rem;
-            border-radius: .6rem;
-            font-size: .875rem;
-            font-weight: 600;
-            color: rgb(var(--ink-soft));
-            transition: color .2s, background-color .2s;
-        }
-        .nav-link:hover { color: rgb(var(--ink)); background: rgb(var(--base)); }
-
-        .eyebrow {
-            display: inline-block;
-            font-size: .7rem;
-            font-weight: 700;
-            letter-spacing: .18em;
-            text-transform: uppercase;
-            color: rgb(var(--accent-strong));
-        }
-
-        .step-num {
-            display: inline-flex;
-            width: 1.5rem;
-            height: 1.5rem;
-            align-items: center;
-            justify-content: center;
-            border-radius: .5rem;
-            background: rgb(var(--accent-soft));
-            border: 1px solid rgb(var(--accent) / .25);
-            color: rgb(var(--accent-strong));
-            font-family: 'JetBrains Mono', ui-monospace, monospace;
-            font-size: .65rem;
-            font-weight: 700;
-        }
-
-        .input-base {
-            width: 100%;
-            border-radius: .75rem;
-            border: 1px solid rgb(var(--line));
-            background: rgb(var(--base));
-            padding: .8rem 1rem;
-            font-size: .875rem;
-            color: rgb(var(--ink));
-            transition: border-color .2s, box-shadow .2s, background-color .2s;
-        }
-        .input-base:focus {
-            outline: none;
-            border-color: rgb(var(--accent));
-            box-shadow: 0 0 0 3px rgb(var(--accent) / .15);
-            background: rgb(var(--surface));
-        }
-        .input-base::placeholder { color: rgb(var(--muted) / .7); }
-
-        .mode-radio:checked + div {
-            border-color: rgb(var(--accent));
-            background: rgb(var(--accent-soft) / .55);
-            box-shadow: 0 0 0 3px rgb(var(--accent) / .15);
-        }
-        .mode-radio:checked + div .mode-icon {
-            background: rgb(var(--accent));
-            color: #fff;
-            border-color: transparent;
-        }
-
-        .laser-line {
-            position: absolute;
-            width: 100%;
-            height: 2px;
-            background: rgb(var(--accent));
-            box-shadow: 0 0 18px rgb(var(--accent));
-            z-index: 50;
-            display: none;
-            animation: laserScan 1.5s ease-in-out infinite;
-        }
-        @keyframes laserScan { 0% { top: 0%; opacity: 0; } 50% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
-
-        @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-        .animate-fade-in-up, .animate-float-up { animation: rise .6s cubic-bezier(.22,.68,.32,1) both; }
-
-        @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-        .animate-float { animation: floaty 7s ease-in-out infinite; }
-
-        ::-webkit-scrollbar { width: 8px; }
-        ::-webkit-scrollbar-track { background: rgb(var(--base)); }
-        ::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: rgb(var(--muted) / .5); }
-
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: rgb(var(--base)); }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgb(var(--accent) / .6); border-radius: 10px; }
-
-        @media print {
-            body { background: white; color: black; }
-            #printable-report { position: absolute; left: 0; top: 0; width: 100%; border: none; box-shadow: none; overflow: visible !important; max-height: none !important; }
-            .no-print, #global-back-to-top { display: none !important; }
-            .custom-scrollbar { overflow: visible !important; max-height: none !important; }
-        }
-    </style>
+    @include('partials.site-head', ['title' => 'AuditCore - Enterprise Currency Audit'])
 </head>
 <body class="relative overflow-x-hidden text-ink">
-    @php
-        /*
-         * Data komite kepemimpinan (Leadership Committee).
-         * Foto: simpan file di public/images/team/ lalu sesuaikan path di 'photo'.
-         * Kosongkan 'nim' atau tautan sosial ('github'/'linkedin'/'instagram') bila belum ada.
-         */
-        $leadership = [
-            [
-                'name' => 'Ahmad',
-                'role' => ['id' => 'Lead Developer & Backend', 'en' => 'Lead Developer & Backend'],
-                'nim' => '',
-                'jurusan' => ['id' => 'Ilmu Komputer', 'en' => 'Computer Science'],
-                'photo' => 'images/team/ahmad.jpg',
-                'work' => [
-                    'id' => 'Merancang arsitektur sistem, membangun pipeline computer vision (Python, OpenCV, ONNX), dan mesin deteksi koin.',
-                    'en' => 'Designed the system architecture, built the computer vision pipeline (Python, OpenCV, ONNX), and the coin detection engine.',
-                ],
-                'github' => '',
-                'linkedin' => '',
-                'instagram' => '',
-            ],
-            [
-                'name' => 'Anggil',
-                'role' => ['id' => 'Frontend & UI/UX', 'en' => 'Frontend & UI/UX'],
-                'nim' => '',
-                'jurusan' => ['id' => 'Ilmu Komputer', 'en' => 'Computer Science'],
-                'photo' => 'images/team/anggil.jpg',
-                'work' => [
-                    'id' => 'Merancang antarmuka dan pengalaman pengguna lalu mengimplementasikannya pada aplikasi web Laravel.',
-                    'en' => 'Designed the interface and user experience, then implemented them in the Laravel web application.',
-                ],
-                'github' => '',
-                'linkedin' => '',
-                'instagram' => '',
-            ],
-            [
-                'name' => 'Haura',
-                'role' => ['id' => 'System Analyst & QA', 'en' => 'System Analyst & QA'],
-                'nim' => '',
-                'jurusan' => ['id' => 'Ilmu Komputer', 'en' => 'Computer Science'],
-                'photo' => 'images/team/haura.jpg',
-                'work' => [
-                    'id' => 'Menganalisis kebutuhan sistem, menyusun skenario pengujian, dan menjaga kualitas hasil deteksi.',
-                    'en' => 'Analyzed system requirements, prepared test scenarios, and safeguarded detection quality.',
-                ],
-                'github' => '',
-                'linkedin' => '',
-                'instagram' => '',
-            ],
-        ];
-        $photoExists = fn ($path) => $path && file_exists(public_path($path));
-        $initials = function ($name) {
-            $out = '';
-            foreach (preg_split('/\s+/', trim($name)) as $part) {
-                $out .= mb_strtoupper(mb_substr($part, 0, 1));
-            }
-            return mb_substr($out, 0, 2);
-        };
-        $teamTranslations = ['id' => [], 'en' => []];
-        foreach ($leadership as $i => $m) {
-            foreach (['id', 'en'] as $lang) {
-                $teamTranslations[$lang]["team_role_$i"] = $m['role'][$lang];
-                $teamTranslations[$lang]["team_major_$i"] = $m['jurusan'][$lang];
-                $teamTranslations[$lang]["team_work_$i"] = $m['work'][$lang];
-            }
-        }
-    @endphp
 
     <div class="bg-pattern"></div>
 
@@ -274,61 +19,7 @@
         <p class="text-accent-strong text-xs mt-2.5 font-mono" data-translate="loading_desc">Loading Neural Networks & Feature Matchers</p>
     </div>
 
-    <nav class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl border-b border-line/80" id="navbar">
-        <div class="max-w-7xl mx-auto px-5 sm:px-6 h-16 md:h-[72px] flex items-center justify-between gap-4">
-            <a href="#home" class="flex items-center gap-3 group">
-                <span class="btn-accent w-10 h-10 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <i class="fa-solid fa-microchip text-base"></i>
-                </span>
-                <span class="leading-none">
-                    <span class="block text-lg font-extrabold tracking-tight text-ink">Audit<span class="text-accent-strong">Core</span></span>
-                    <span class="block text-[10px] font-semibold tracking-[0.18em] uppercase text-muted mt-1" data-translate="nav_subtitle">Enterprise Audit Solution</span>
-                </span>
-            </a>
-
-            <div class="hidden md:flex items-center gap-1">
-                <a href="#home" class="nav-link" data-translate="nav_home">Home</a>
-                <a href="#features" class="nav-link" data-translate="nav_features">Features</a>
-                <a href="#how-it-works" class="nav-link" data-translate="nav_how">Process</a>
-                <a href="#reviews" class="nav-link" data-translate="nav_reviews">Reviews</a>
-                <a href="#contact" class="nav-link" data-translate="nav_contact">Contact</a>
-                <a href="#about" class="nav-link" data-translate="nav_team">Leadership</a>
-
-                <button onclick="toggleLanguage()" class="ml-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-base px-3 py-1.5 text-xs font-bold text-ink-soft hover:border-accent hover:text-accent-strong transition" aria-label="Ganti bahasa">
-                    <span id="lang-icon">🇬🇧</span><span id="lang-text">EN</span>
-                </button>
-
-                <a href="/" class="ml-2 inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-bold text-white hover:bg-ink-soft transition">
-                    <i class="fa-solid fa-rotate-right text-xs"></i><span data-translate="nav_reset">Reset</span>
-                </a>
-            </div>
-
-            <button id="mobile-menu-btn" class="md:hidden text-ink text-xl p-2 rounded-lg hover:bg-base transition" aria-label="Buka menu">
-                <i class="fa-solid fa-bars"></i>
-            </button>
-        </div>
-
-        <div id="mobile-menu" class="hidden md:hidden absolute left-4 right-4 top-[68px] bg-surface border border-line rounded-2xl p-4 shadow-lift flex-col gap-1">
-            <a href="#home" class="block px-3 py-2.5 rounded-lg text-ink-soft font-semibold hover:bg-base" onclick="toggleMobileMenu()" data-translate="nav_home">Home</a>
-            <a href="#features" class="block px-3 py-2.5 rounded-lg text-ink-soft font-semibold hover:bg-base" onclick="toggleMobileMenu()" data-translate="nav_features">Features</a>
-            <a href="#how-it-works" class="block px-3 py-2.5 rounded-lg text-ink-soft font-semibold hover:bg-base" onclick="toggleMobileMenu()" data-translate="nav_how">Process</a>
-            <a href="#reviews" class="block px-3 py-2.5 rounded-lg text-ink-soft font-semibold hover:bg-base" onclick="toggleMobileMenu()" data-translate="nav_reviews">Reviews</a>
-            <a href="#contact" class="block px-3 py-2.5 rounded-lg text-ink-soft font-semibold hover:bg-base" onclick="toggleMobileMenu()" data-translate="nav_contact">Contact</a>
-            <a href="#about" class="block px-3 py-2.5 rounded-lg text-ink-soft font-semibold hover:bg-base" onclick="toggleMobileMenu()" data-translate="nav_team">Leadership</a>
-            <div class="mt-2 pt-3 border-t border-line flex flex-col gap-2">
-                <button onclick="toggleLanguage()" class="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-base px-4 py-2.5 text-sm font-bold text-ink-soft">
-                    <i class="fa-solid fa-globe text-accent-strong"></i> Language (ID/EN)
-                </button>
-                <a href="/" class="inline-flex items-center justify-center gap-2 rounded-xl bg-ink text-white px-4 py-2.5 text-sm font-bold">
-                    <i class="fa-solid fa-rotate-right text-xs"></i><span data-translate="nav_reset">Reset</span>
-                </a>
-            </div>
-        </div>
-    </nav>
-
-    <button id="global-back-to-top" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" aria-label="Kembali ke atas" class="fixed bottom-5 right-5 w-11 h-11 btn-accent rounded-full flex items-center justify-center opacity-0 pointer-events-none transition-all duration-300 hover:scale-110 z-50">
-        <i class="fa-solid fa-arrow-up"></i>
-    </button>
+    @include('partials.site-nav', ['homePrefix' => ''])
 
     <section id="home" class="relative pt-28 md:pt-36 pb-16 md:pb-24 px-5 sm:px-6 overflow-hidden">
         <div class="max-w-7xl mx-auto">
@@ -680,91 +371,24 @@
                     <p class="mt-3 text-xs font-semibold text-ink-soft" data-translate="contact_loc_d">Indonesia</p>
                 </div>
             </div>
-        </div>
-    </section>
 
-    <section id="about" class="py-20 md:py-28 px-5 sm:px-6">
-        <div class="max-w-7xl mx-auto">
-            <div class="max-w-2xl mx-auto text-center mb-12 md:mb-16">
-                <span class="eyebrow" data-translate="team_badge">// LEADERSHIP COMMITTEE //</span>
-                <h2 class="mt-3 text-3xl md:text-4xl font-extrabold text-ink tracking-tight" data-translate="team_title">Leadership Committee</h2>
-                <p class="mt-3 text-muted" data-translate="team_desc">The team behind AuditCore — Computer Science students at Universitas Bumigora.</p>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                @foreach($leadership as $i => $member)
-                    @php $socials = array_filter(['github' => $member['github'], 'linkedin' => $member['linkedin'], 'instagram' => $member['instagram']]); @endphp
-                    <article class="card overflow-hidden flex flex-col hover:border-accent/60 hover:-translate-y-0.5 transition-all">
-                        <div class="relative aspect-[5/4] overflow-hidden border-b border-line bg-gradient-to-br from-base via-accent-soft/50 to-accent-soft flex items-center justify-center">
-                            <span class="absolute left-4 top-4 z-10 font-mono text-[10px] font-bold tracking-widest text-muted/70">0{{ $i + 1 }}</span>
-                            @if($photoExists($member['photo']))
-                                <img src="{{ asset($member['photo']) }}" alt="Foto {{ $member['name'] }}" class="h-full w-full object-cover">
-                            @else
-                                <div class="text-center">
-                                    <span class="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-ink text-white text-3xl font-extrabold shadow-lift ring-4 ring-white/70">{{ $initials($member['name']) }}</span>
-                                    <p class="mt-3 text-[10px] font-semibold uppercase tracking-wider text-muted" data-translate="team_photo_empty">Photo not added yet</p>
-                                </div>
-                            @endif
-                        </div>
-
-                        <div class="p-6 flex flex-col flex-1">
-                            <h3 class="text-xl font-extrabold text-ink tracking-tight">{{ $member['name'] }}</h3>
-                            <p class="mt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-accent-strong" data-translate="team_role_{{ $i }}">{{ $member['role']['en'] }}</p>
-
-                            <dl class="mt-5 space-y-2.5 text-sm">
-                                <div class="flex items-center gap-2.5">
-                                    <i class="fa-solid fa-id-card w-4 text-center text-xs text-muted/70"></i>
-                                    <dt class="text-[11px] font-bold uppercase tracking-wider text-muted" data-translate="lbl_nim">NIM</dt>
-                                    <dd class="ml-auto font-mono text-xs font-bold text-ink">{{ $member['nim'] !== '' ? $member['nim'] : '—' }}</dd>
-                                </div>
-                                <div class="flex items-center gap-2.5">
-                                    <i class="fa-solid fa-graduation-cap w-4 text-center text-xs text-muted/70"></i>
-                                    <dt class="text-[11px] font-bold uppercase tracking-wider text-muted" data-translate="lbl_major">Major</dt>
-                                    <dd class="ml-auto text-xs font-bold text-ink" data-translate="team_major_{{ $i }}">{{ $member['jurusan']['en'] }}</dd>
-                                </div>
-                            </dl>
-
-                            <div class="mt-5 rounded-xl border border-line bg-base p-4">
-                                <p class="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-muted" data-translate="lbl_work">What they worked on</p>
-                                <p class="text-sm leading-relaxed text-ink-soft" data-translate="team_work_{{ $i }}">{{ $member['work']['en'] }}</p>
-                            </div>
-
-                            <div class="mt-auto pt-5">
-                                <div class="pt-5 border-t border-line flex items-center justify-between gap-3">
-                                    <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-muted" data-translate="lbl_social">Links</span>
-                                    @if(count($socials))
-                                        <div class="flex items-center gap-2">
-                                            @foreach($socials as $network => $url)
-                                                <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($network) }} {{ $member['name'] }}" class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-soft hover:border-accent hover:bg-accent-soft hover:text-accent-strong transition">
-                                                    <i class="fa-brands fa-{{ $network }}"></i>
-                                                </a>
-                                            @endforeach
-                                        </div>
-                                    @else
-                                        <span class="inline-flex items-center gap-1.5 text-xs text-muted/80">
-                                            <i class="fa-solid fa-link-slash text-[10px]"></i><span data-translate="team_social_empty">No social links yet</span>
-                                        </span>
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-                @endforeach
+            <div class="mt-4 card p-6 sm:p-7 text-left flex flex-col sm:flex-row sm:items-center gap-5 border-accent/25 bg-gradient-to-r from-accent-soft/60 via-surface to-surface">
+                <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/15 bg-accent-soft text-accent-strong"><i class="fa-solid fa-users text-lg"></i></span>
+                <div class="flex-1">
+                    <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-accent-strong" data-translate="team_badge">// LEADERSHIP COMMITTEE //</p>
+                    <h3 class="mt-1 text-lg font-extrabold text-ink tracking-tight" data-translate="team_title">Leadership Committee</h3>
+                    <p class="mt-1 text-sm text-muted leading-relaxed" data-translate="team_cta_desc">Meet the team behind AuditCore — see each member's profile and what they worked on.</p>
+                </div>
+                <a href="/leadership" class="btn-accent inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold shrink-0">
+                    <span data-translate="team_cta_btn">See details</span>
+                    <i class="fa-solid fa-arrow-right text-xs"></i>
+                </a>
             </div>
         </div>
     </section>
 
-    <footer class="bg-ink text-white/60 px-5 sm:px-6 py-10">
-        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-center md:text-left">
-            <div class="flex items-center gap-2.5">
-                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-accent"><i class="fa-solid fa-microchip"></i></span>
-                <span class="font-bold text-white">AuditCore</span>
-                <span class="text-white/25">•</span>
-                <span>Universitas Bumigora</span>
-            </div>
-            <p>&copy; 2025 AuditCore Labs Inc. <span class="mx-1.5 text-white/20">|</span> <span data-translate="footer_engineered">Engineered by Ahmad, Anggil, &amp; Haura.</span></p>
-        </div>
-    </footer>
+
+    @include('partials.site-footer')
 
     <div id="camera-modal" class="fixed inset-0 z-[100] hidden flex-col items-center justify-center bg-ink/95 p-4 backdrop-blur-xl">
         <div class="relative w-full max-w-md bg-surface rounded-3xl overflow-hidden shadow-lift border border-line">
@@ -787,7 +411,7 @@
         const translations = {
             id: {
                 nav_subtitle: "Solusi Audit Enterprise",
-                nav_home: "Beranda", nav_features: "Fitur", nav_how: "Proses", nav_reviews: "Ulasan", nav_contact: "Kontak", nav_team: "Pimpinan", nav_reset: "Reset Sistem",
+                nav_home: "Beranda", nav_features: "Fitur", nav_how: "Proses", nav_reviews: "Ulasan", nav_contact: "Kontak", nav_reset: "Reset Sistem",
                 hero_badge: "AuditCore Enterprise v2.0 Live",
                 hero_title_1: "Audit Aset Mata Uang", hero_title_2: "Otomatis & Presisi",
                 hero_desc: "Terapkan algoritma computer vision canggih (ORB/Flann) untuk mendigitalkan dan mengaudit aset fisik dengan estimasi akurasi eksperimental ~70%.",
@@ -819,12 +443,13 @@
                 team_badge: "// KOMITE KEPEMIMPINAN //", team_title: "Leadership Committee", team_desc: "Tim di balik AuditCore — mahasiswa Ilmu Komputer Universitas Bumigora.",
                 lbl_nim: "NIM", lbl_major: "Jurusan", lbl_work: "Yang dikerjakan", lbl_social: "Tautan",
                 team_photo_empty: "Foto belum ditambahkan", team_social_empty: "Tautan sosial belum ditambahkan",
+                team_cta_desc: "Kenali tim di balik AuditCore — lihat profil tiap anggota dan apa yang mereka kerjakan.", team_cta_btn: "Lihat selengkapnya",
                 camera_denied: "Akses kamera ditolak", need_image: "Unggah gambar terlebih dahulu", btn_cancel: "Batal", btn_flip: "Balik",
                 footer_engineered: "Dikembangkan oleh Ahmad, Anggil, & Haura."
             },
             en: {
                 nav_subtitle: "Enterprise Audit Solution",
-                nav_home: "Home", nav_features: "Features", nav_how: "Process", nav_reviews: "Reviews", nav_contact: "Contact", nav_team: "Leadership", nav_reset: "Reset System",
+                nav_home: "Home", nav_features: "Features", nav_how: "Process", nav_reviews: "Reviews", nav_contact: "Contact", nav_reset: "Reset System",
                 hero_badge: "AuditCore Enterprise v2.0 Live",
                 hero_title_1: "Precision Currency Audit", hero_title_2: "Powered by Neural Networks",
                 hero_desc: "Deploying advanced computer vision algorithms (ORB/Flann) to digitize and audit physical assets with estimated ~70% experimental accuracy.",
@@ -856,12 +481,11 @@
                 team_badge: "// LEADERSHIP COMMITTEE //", team_title: "Leadership Committee", team_desc: "The team behind AuditCore — Computer Science students at Universitas Bumigora.",
                 lbl_nim: "NIM", lbl_major: "Major", lbl_work: "What they worked on", lbl_social: "Links",
                 team_photo_empty: "Photo not added yet", team_social_empty: "No social links yet",
+                team_cta_desc: "Meet the team behind AuditCore — see each member's profile and what they worked on.", team_cta_btn: "See details",
                 camera_denied: "Camera access denied", need_image: "Please upload an image first", btn_cancel: "Cancel", btn_flip: "Flip",
                 footer_engineered: "Engineered by Ahmad, Anggil, & Haura."
             }
         };
-        Object.assign(translations.id, @json($teamTranslations['id']));
-        Object.assign(translations.en, @json($teamTranslations['en']));
 
         function t(key) {
             return (translations[currentLang] && translations[currentLang][key]) || key;
